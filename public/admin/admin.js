@@ -44,7 +44,19 @@
     return data;
   };
 
+  let setupToken = null;
+  const clearSetup = () => {
+    setupToken = null;
+    $('#setup-form').reset();
+    $('#setup-secret').value = '';
+    $('#setup-error').hidden = true;
+    $('#setup-form').hidden = true;
+    $('#login-form').hidden = false;
+  };
   const showLogin = () => {
+    clearSetup();
+    $('#admin-password').value = '';
+    $('#admin-otp').value = '';
     $('#admin-login').hidden = false;
     $('#admin-app').hidden = true;
   };
@@ -86,10 +98,44 @@
           otp:$('#admin-otp').value
         }
       });
+      $('#admin-password').value = '';
+      $('#admin-otp').value = '';
+      if(data.setupRequired) {
+        setupToken = data.setupToken;
+        $('#login-form').hidden = true;
+        $('#setup-form').hidden = false;
+        $('#setup-secret').value = data.secret;
+        $('#new-admin-password').focus();
+        return;
+      }
+      if(!data.user) throw new Error('Sign in is not available.');
       showApp(data.user);
     } catch(err) {
       showMessage($('#login-error'),err.message);
     }
+  });
+
+  $('#cancel-setup').addEventListener('click', clearSetup);
+  $('#setup-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    $('#setup-error').hidden = true;
+    const password = $('#new-admin-password').value;
+    if(password !== $('#confirm-admin-password').value) {
+      showMessage($('#setup-error'),'The passwords must match.');
+      return;
+    }
+    const button = $('#setup-form button[type=submit]');
+    button.disabled = true;
+    try {
+      const data = await api('/api/admin-login',{
+        method:'POST',
+        body:{action:'complete-setup',setupToken,password,otp:$('#setup-otp').value}
+      });
+      if(!data.user) throw new Error('Setup has not completed.');
+      clearSetup();
+      showApp(data.user);
+    } catch(err) { showMessage($('#setup-error'),err.message); }
+    finally { button.disabled = false; }
   });
 
   $('#logout')?.addEventListener('click',async() => {
